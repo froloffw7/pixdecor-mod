@@ -54,17 +54,19 @@ Generated configuration and icons will be stored in:
 
 ## Screenshots
 
-![Decoration details](https://github.com/user-attachments/assets/...)
-*Custom high-contrast test theme with transparency disabled — used to make shadows, borders, and rounded corners clearly visible.*
+<img width="640" height="101" alt="image" src="https://github.com/user-attachments/assets/90237dbf-cbeb-4e8b-8eae-35556e6f396e" />
 
-![Titlebar detail](https://github.com/user-attachments/assets/...)
-*Titlebar and button icons on the same test theme, close up at 1:1 scale.*
+*GTK Ark-Dark theme, pixdecor-mod server-side decorations vs GTK cilent-side decorations.*
 
-![Stock Wayfire decor vs pixdecor-mod](https://github.com/user-attachments/assets/...)
-*Stock Wayfire `decor` plugin in the foreground, pixdecor-mod with the GTK theme in the background.*
+<img width="640" height="120" alt="image" src="https://github.com/user-attachments/assets/34212cf1-b5e5-4e39-975a-a0aa589782d6" />
 
-![Ark-Dark SSD/CSD](https://github.com/user-attachments/assets/...)
-*Ark-Dark theme, server-side decorations.*
+*Stock Wayfire `decor` plugin in the foreground, with the GTK theme in the background.*
+
+<!--img width="640" height="516" alt="image" src="https://github.com/user-attachments/assets/72bb01fa-e13e-4ed0-9061-232c1dd16683" /-->
+
+<img width="640" height="557" alt="image" src="https://github.com/user-attachments/assets/cfbd261f-8b22-4c54-8666-1b115428bfdd" />
+
+*Custom high-contrast test theme with transparency disabled — used<br> to make titlebar, shadows, borders, and rounded corners clearly visible.*
 
 ## License
 
