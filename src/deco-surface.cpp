@@ -237,7 +237,6 @@ class simple_decoration_node_t : public wf::scene::node_t
             if (fullscreen) {
                 state |= window_state_t::fullscreen;
                 cached_tiled_edges = 0;
-                set_maximized(false);
                 cached_titlebar_height = 0.0;
                 cached_margins = wf::decoration_margins_t{};
             } else {
