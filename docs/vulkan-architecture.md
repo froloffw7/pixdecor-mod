@@ -382,7 +382,7 @@ get_texture() → shade.vert + shade.frag → два scissored-прохода
 
 Модуль `shade-vulkan.cpp` создаёт pipeline один раз и хранит его в `vulkan_render_state_t`. Для каждого кадра:
 
-1. Получается одна текстура трансформированного окна.
+1. Получается одна текстура трансформированного окна в масштабе `data.target.scale`, поэтому поддерживается дробный output scale.
 2. Включается bilinear filtering.
 3. Через descriptor set и specialization constants передаются source box, texture transform, transfer function и primaries.
 4. Push constants содержат MVP, UV scale/offset, alpha и luminance multiplier.

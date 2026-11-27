@@ -152,7 +152,7 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
 #ifdef __DEBUG_SHADE_RENDER__
             LOGW(fmt_geom(geom, " region geom"), ",height=", height, ",progress_height=", progress_height);
 #endif
-            auto src_tex = wf::scene::transformer_render_instance_t<transformer_base_node_t>::get_texture(1.0);
+            auto src_tex = wf::scene::transformer_render_instance_t<transformer_base_node_t>::get_texture(data.target.scale);
             if (!src_tex)
                 return;
             auto region   = data.damage & geom;
