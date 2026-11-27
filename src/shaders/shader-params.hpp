@@ -60,9 +60,19 @@ struct alignas(16) PresentParams
     float luminance_multiplier;
 };
 
+struct alignas(16) ShadeParams
+{
+    glm::mat4 transform;
+    glm::vec2 uv_scale;
+    glm::vec2 uv_offset;
+    float alpha;
+    float luminance_multiplier;
+};
+
 static_assert(sizeof(ShaderParams) == 208, "Unexpected Vulkan push-constant layout");
 static_assert(sizeof(ShadowSet) == 144, "Unexpected Vulkan shadow-set layout");
 static_assert(sizeof(ShadowBuffer) == 288, "Unexpected Vulkan storage-buffer layout");
 static_assert(sizeof(PresentParams) == 96, "Unexpected Vulkan presentation layout");
+static_assert(sizeof(ShadeParams) == 96, "Unexpected Vulkan shade layout");
 
 } // namespace wf::pixdecor::vk

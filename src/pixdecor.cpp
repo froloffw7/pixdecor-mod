@@ -125,13 +125,8 @@ static bool needs_effect_tick()
 
 static bool can_use_shade()
 {
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-    // The shade transformer currently has only a GLES render implementation.
-    // Do not create it under Vulkan: it would collapse geometry without drawing.
-    return !wf::get_core().is_vulkan();
-#else
+    // Shade has dedicated GLES and Vulkan rendering paths.
     return true;
-#endif
 }
 
 static bool needs_hook()

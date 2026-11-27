@@ -5,6 +5,10 @@
 #include <wayfire/opengl.hpp>
 #include <wayfire/util/duration.hpp>
 
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+    #include "shade-vulkan.hpp"
+#endif
+
 namespace wf::pixdecor
 {
 
@@ -130,14 +134,6 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
         // Two-pass variant. TODO - separate shader
         void render(const wf::scene::render_instruction_t& data)
         {
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-            if (wf::get_core().is_vulkan())
-            {
-                // Shading remains GLES-only in the first Vulkan integration.
-                return;
-            }
-#endif
-
             wf::geometry_t geom;
             auto progress_height = self->progress_height(geom);
 
@@ -157,7 +153,53 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
             LOGW(fmt_geom(geom, " region geom"), ",height=", height, ",progress_height=", progress_height);
 #endif
             auto src_tex = wf::scene::transformer_render_instance_t<transformer_base_node_t>::get_texture(1.0);
+            if (!src_tex)
+                return;
             auto region   = data.damage & geom;
+
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+            if (wf::get_core().is_vulkan())
+            {
+                const wf::geometry_t full_destination{
+                    dst_box.x1, dst_box.y1,
+                    dst_box.x2 - dst_box.x1,
+                    dst_box.y2 - dst_box.y1
+                };
+                wf::geometry_t body_destination = full_destination;
+                body_destination.y -= height - progress_height;
+
+                wf::geometry_t titlebar_clip = full_destination;
+                titlebar_clip.height = top;
+                const auto titlebar_damage = data.damage & titlebar_clip;
+
+                if (render_shade_vulkan(data, src_tex,
+                    body_destination, region,
+                    full_destination, titlebar_damage))
+                {
+                    return;
+                }
+
+                // Keep the window visible if the exact pipeline cannot be created.
+                static bool warned = false;
+                if (!warned)
+                {
+                    LOGW("pixdecor: shade Vulkan pipeline unavailable, using add_texture fallback");
+                    warned = true;
+                }
+                src_tex->set_filter_mode(WLR_SCALE_FILTER_BILINEAR);
+                if (!region.empty())
+                {
+                    data.pass->add_texture(src_tex, data.target,
+                        body_destination, region, 1.0f);
+                }
+                if (!titlebar_damage.empty())
+                {
+                    data.pass->add_texture(src_tex, data.target,
+                        full_destination, titlebar_damage, 1.0f);
+                }
+                return;
+            }
+#endif
 
             wf::gles::run_in_context([&]
             {

@@ -314,15 +314,15 @@ SPIR-V создаётся из GLSL во время сборки через `gls
 - active/backdrop box-shadow;
 - вывод через graphics subpass;
 - заголовок и кнопки через renderer-neutral API;
-- обычный плоский фон через `add_rect`.
+- обычный плоский фон через `add_rect`;
+- shade через отдельный Vulkan graphics pipeline.
 
 Остаются GLES-only:
 
 - smoke/ink и остальные эффекты;
-- shade;
 - rounded-corner и beveled-glass overlays.
 
-Во Vulkan они пока пропускаются, чтобы не делать первый перенос слишком рискованным. Shade полностью отключается на уровне активации: transformer не создаётся, поэтому геометрия окна не схлопывается и окно не исчезает.
+Во Vulkan они пока пропускаются, чтобы не делать первый перенос слишком рискованным.
 
 Важный нюанс fallback: если Wayfire запущен с GLES, используется старый GLES-путь. Если Wayfire уже запущен с Vulkan, переключить его на GLES внутри плагина нельзя. Поэтому следующим возможным модулем может стать **Vulkan fragment fallback**, использующий тот же `decoration.glsl`, но без compute.
 
@@ -369,3 +369,26 @@ texture_valid == true
 ```
 
 Если обновление завершилось ошибкой, `texture_valid` сбрасывается, а `update_texture` остаётся установленным для повторной попытки в следующем кадре.
+
+---
+
+## 10. Vulkan-перенос shade
+
+Shade сохраняет общий transformer и анимацию, но использует отдельный Vulkan graphics pipeline:
+
+```text
+get_texture() → shade.vert + shade.frag → два scissored-прохода
+```
+
+Модуль `shade-vulkan.cpp` создаёт pipeline один раз и хранит его в `vulkan_render_state_t`. Для каждого кадра:
+
+1. Получается одна текстура трансформированного окна.
+2. Включается bilinear filtering.
+3. Через descriptor set и specialization constants передаются source box, texture transform, transfer function и primaries.
+4. Push constants содержат MVP, UV scale/offset, alpha и luminance multiplier.
+5. Тело окна рисуется с дробным вертикальным сдвигом и body clip.
+6. Верхняя полоса рисуется без сдвига и titlebar clip.
+
+Дробные destination-координаты сохраняются в vertex shader, поэтому анимация не округляется до целого `wlr_box`, как в варианте с `add_texture()`.
+
+GLES-путь остаётся прежним. Новый Vulkan-путь не требует compute queue, storage image или отдельного offscreen image.
