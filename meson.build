@@ -8,6 +8,7 @@ project(
     default_options: [
         'cpp_std=c++17',
         'c_std=c11',
+        'b_lto=true',
     ],
 )
 

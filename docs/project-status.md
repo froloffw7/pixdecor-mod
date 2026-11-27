@@ -16,6 +16,7 @@
 ### Сборка
 
 - Vulkan-путь опционален и включается только для Vulkan-enabled Wayfire.
+- LTO включён через Meson `b_lto=true` (`-flto` для GCC/Clang).
 - SPIR-V генерируется из GLSL во время сборки через `glslangValidator`.
 - GLES-сборка не требует Vulkan и продолжает собираться против Wayfire 0.11.
 - Vulkan-сборка проверена против локального Wayfire 0.12 с `wlroots-vkfx`.
