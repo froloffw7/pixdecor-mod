@@ -1,6 +1,99 @@
-# pixdecor-mod project status / Состояние проекта pixdecor-mod
+# pixdecor-mod Project Status / Состояние проекта pixdecor-mod
 
-[Русский](#russian) · [English](#english)
+[English](#english) · [Русский](#russian)
+
+## <a id="english"></a>English
+
+Last updated: **2026-11-27**
+
+### Current goal
+
+Integration of Vulkan into pixdecor alongside the existing GLES renderer. Wayfire selects the renderer at startup, so the plugin supports two independent paths:
+
+- Wayfire with GLES — the existing implementation;
+- Wayfire with Vulkan — the new implementation for GTK theme and shade.
+
+There is no on-the-fly renderer switching.
+
+### Implemented
+
+#### Build
+
+- The Vulkan path is optional and is enabled only for Vulkan-enabled Wayfire.
+- LTO is enabled via Meson `b_lto=true` (`-flto` for GCC/Clang).
+- SPIR-V is generated from GLSL at build time with `glslangValidator`.
+- The GLES build does not require Vulkan and still builds against Wayfire 0.11.
+- The Vulkan build has been verified against a local Wayfire 0.12 with `wlroots-vkfx`.
+
+#### GTK theme
+
+- A compute shader fills the GTK decoration texture.
+- A separate graphics subpass writes the texture to the Wayfire render target.
+- The main parameters are passed via push constants.
+- Active/backdrop box-shadow sets are stored in a storage buffer.
+- The title and buttons use the renderer-neutral `add_texture`.
+- A regular flat background uses `add_rect`.
+
+#### Caching
+
+- `update_texture` tracks whether a recalculation is needed.
+- `texture_valid` allows use of the ready texture.
+- The cache is invalidated when window state, size, scale, theme, or effect changes.
+- Animated smoke/ink effects are updated every frame in GLES.
+- A failed update is not masked: the cache flag remains invalid.
+
+#### Shade
+
+- The GLES path retains its two-pass rendering structure.
+- A separate graphics pipeline has been added for Vulkan.
+- Fractional destination coordinates are preserved during animation.
+- Source box, UV transform, transfer function, primaries, and luminance multiplier are supported.
+- The source texture is obtained at `data.target.scale`, so shade supports fractional output scale in both branches.
+- If a Vulkan pipeline cannot be created, a fallback via `add_texture` is used so the window does not disappear.
+
+#### Checks
+
+- The GLES build passes.
+- The Vulkan build passes.
+- SPIR-V is validated with `spirv-val`.
+- A separate `vulkan-test-v2` checks the push constants/storage buffer split and active/backdrop selection.
+- The user verified Vulkan decorations and shade on an AMD Radeon 860M / RADV.
+
+### Intentionally left AS IS
+
+The remaining effects from the original pixdecor are not being ported to Vulkan within the current scope:
+
+- smoke/ink;
+- clouds, halftone, pattern, lava, hex, zebra;
+- neural network, hexagon maze, raymarched truchet;
+- neon pattern/rings, deco;
+- rounded-corner and beveled-glass overlays.
+
+Reasons:
+
+- these effects do not support fractional scale to begin with;
+- some of them hard-code `scale = 1.0`;
+- porting them would require a separate rework of scaling, damage, and animation;
+- the GTK theme was originally developed with fractional scale in mind and is the main focus of this fork.
+
+In Vulkan, non-ported effects are skipped. In GLES, they retain their original behavior.
+
+### Known limitations
+
+- GTK compute waits synchronously on a fence before presenting the texture.
+- The current `ShaderParams` is 208 bytes, and the shadow storage buffer is 288 bytes.
+- A possible future refactor for devices with `maxPushConstantsSize = 128` has not been implemented yet.
+- GTK compute does not yet have a Vulkan fragment fallback for the case where a compute queue or storage image is unavailable.
+- Other effects still do not support fractional scale.
+
+### Possible next steps
+
+1. Move the GTK theme active/backdrop parameters to the storage buffer to reduce push constants to 96 bytes.
+2. Vulkan fragment fallback for the GTK theme.
+3. Asynchronous compute synchronization via semaphores instead of fence waiting.
+4. Port the remaining effects separately only when there is a concrete need.
+
+---
 
 ## <a id="russian"></a>Русский
 
@@ -95,93 +188,3 @@
 
 ---
 
-## <a id="english"></a>English
-
-Last updated: **2026-11-27**
-
-### Current goal
-
-Integration of Vulkan into pixdecor alongside the existing GLES renderer. Wayfire selects the renderer at startup, so the plugin supports two independent paths:
-
-- Wayfire with GLES — the existing implementation;
-- Wayfire with Vulkan — the new implementation for GTK theme and shade.
-
-There is no on-the-fly renderer switching.
-
-### Implemented
-
-#### Build
-
-- The Vulkan path is optional and is enabled only for Vulkan-enabled Wayfire.
-- LTO is enabled via Meson `b_lto=true` (`-flto` for GCC/Clang).
-- SPIR-V is generated from GLSL at build time with `glslangValidator`.
-- The GLES build does not require Vulkan and still builds against Wayfire 0.11.
-- The Vulkan build has been verified against a local Wayfire 0.12 with `wlroots-vkfx`.
-
-#### GTK theme
-
-- A compute shader fills the GTK decoration texture.
-- A separate graphics subpass writes the texture to the Wayfire render target.
-- The main parameters are passed via push constants.
-- Active/backdrop box-shadow sets are stored in a storage buffer.
-- The title and buttons use the renderer-neutral `add_texture`.
-- A regular flat background uses `add_rect`.
-
-#### Caching
-
-- `update_texture` tracks whether a recalculation is needed.
-- `texture_valid` allows use of the ready texture.
-- The cache is invalidated when window state, size, scale, theme, or effect changes.
-- Animated smoke/ink effects are updated every frame in GLES.
-- A failed update is not masked: the cache flag remains invalid.
-
-#### Shade
-
-- The GLES path retains its two-pass rendering structure.
-- A separate graphics pipeline has been added for Vulkan.
-- Fractional destination coordinates are preserved during animation.
-- Source box, UV transform, transfer function, primaries, and luminance multiplier are supported.
-- The source texture is obtained at `data.target.scale`, so shade supports fractional output scale in both branches.
-- If a Vulkan pipeline cannot be created, a fallback via `add_texture` is used so the window does not disappear.
-
-#### Checks
-
-- The GLES build passes.
-- The Vulkan build passes.
-- SPIR-V is validated with `spirv-val`.
-- A separate `vulkan-test-v2` checks the push constants/storage buffer split and active/backdrop selection.
-- The user verified Vulkan decorations and shade on an AMD Radeon 860M / RADV.
-
-### Intentionally left AS IS
-
-The remaining effects from the original pixdecor are not being ported to Vulkan within the current scope:
-
-- smoke/ink;
-- clouds, halftone, pattern, lava, hex, zebra;
-- neural network, hexagon maze, raymarched truchet;
-- neon pattern/rings, deco;
-- rounded-corner and beveled-glass overlays.
-
-Reasons:
-
-- these effects do not support fractional scale to begin with;
-- some of them hard-code `scale = 1.0`;
-- porting them would require a separate rework of scaling, damage, and animation;
-- the GTK theme was originally developed with fractional scale in mind and is the main focus of this fork.
-
-In Vulkan, non-ported effects are skipped. In GLES, they retain their original behavior.
-
-### Known limitations
-
-- GTK compute waits synchronously on a fence before presenting the texture.
-- The current `ShaderParams` is 208 bytes, and the shadow storage buffer is 288 bytes.
-- A possible future refactor for devices with `maxPushConstantsSize = 128` has not been implemented yet.
-- GTK compute does not yet have a Vulkan fragment fallback for the case where a compute queue or storage image is unavailable.
-- Other effects still do not support fractional scale.
-
-### Possible next steps
-
-1. Move the GTK theme active/backdrop parameters to the storage buffer to reduce push constants to 96 bytes.
-2. Vulkan fragment fallback for the GTK theme.
-3. Asynchronous compute synchronization via semaphores instead of fence waiting.
-4. Port the remaining effects separately only when there is a concrete need.
