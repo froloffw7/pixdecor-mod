@@ -123,9 +123,20 @@ static bool needs_effect_tick()
            (theme_t::effect_type == effect_t::ink);
 }
 
+static bool can_use_shade()
+{
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+    // The shade transformer currently has only a GLES render implementation.
+    // Do not create it under Vulkan: it would collapse geometry without drawing.
+    return !wf::get_core().is_vulkan();
+#else
+    return true;
+#endif
+}
+
 static bool needs_hook()
 {
-    return theme_t::shade_enabled || needs_effect_tick();   // composition, not copy-paste
+    return (theme_t::shade_enabled && can_use_shade()) || needs_effect_tick();
 }
 
 // Synchronization (on_theme_updated + option_changed_cb):
@@ -198,6 +209,9 @@ static void apply(resync_t r)
 
 auto create_shade_transformer(const wayfire_view& view) -> std::shared_ptr<pixdecor_shade_t>
 {
+    if (!can_use_shade())
+        return nullptr;
+
     const auto node{ view->get_transformed_node() };
     const auto tr{ std::make_shared<pixdecor_shade_t>(view) };
     // std::shared_ptr<pixdecor_shade_t> tr{ std::make_shared<pixdecor_shade_t>(view, titlebar_height) };
@@ -228,7 +242,7 @@ auto get_shade_transformer(const wayfire_view& view) -> std::shared_ptr<pixdecor
 // direction 1 - forward, 0 - reverse
 void init_shade_transformer(const wayfire_view& view, shade_action_t action)
 {
-    if (!theme_t::shade_enabled || !view || !view->is_mapped())
+    if (!theme_t::shade_enabled || !can_use_shade() || !view || !view->is_mapped())
         return;
 #ifdef __DEBUG_SHADE__
     LOGW("init transformer: ", (action == shade_action_t::shade?"shade":"unshade"));
@@ -246,8 +260,8 @@ void init_shade_transformer(const wayfire_view& view, shade_action_t action)
     if (action != shade_action_t::shade)
         return;
     // No transformer and the window needs to be shaded — create it
-    auto tr{ create_shade_transformer(view) };
-    tr->init_animation(action);
+    if (auto tr{ create_shade_transformer(view) })
+        tr->init_animation(action);
 }
 
 void remove_shade_transformers()
@@ -387,9 +401,10 @@ class wayfire_pixdecor : public wf::plugin_interface_t
     // member: sees shade_axis_cb and axis_set
     void sync_shade()
     {
-        if (theme_t::shade_enabled == axis_set)
+        const bool enabled = theme_t::shade_enabled && can_use_shade();
+        if (enabled == axis_set)
             return;
-        if (theme_t::shade_enabled)
+        if (enabled)
             wf::get_core().bindings->add_axis(shade_modifier, &shade_axis_cb);
         else {
             wf::get_core().bindings->rem_binding(&shade_axis_cb);
@@ -397,7 +412,7 @@ class wayfire_pixdecor : public wf::plugin_interface_t
             for_each_view([] (const wayfire_view& v)
             { rem_shade_transformer(v); }); // plugin context — no idle, directly
         }
-        axis_set = theme_t::shade_enabled;
+        axis_set = enabled;
     }
 
   public:
@@ -406,7 +421,7 @@ class wayfire_pixdecor : public wf::plugin_interface_t
     {
         shade_axis_cb = [this] (wlr_pointer_axis_event *ev)
         {
-            if (ev->orientation != WL_POINTER_AXIS_VERTICAL_SCROLL)
+            if (!can_use_shade() || ev->orientation != WL_POINTER_AXIS_VERTICAL_SCROLL)
                 return false;
 
             auto view{  wf::get_core().get_cursor_focus_view() };
@@ -466,7 +481,7 @@ class wayfire_pixdecor : public wf::plugin_interface_t
 
         pixdecor_toggle_shade.set_handler([this] (wf::output_t *output, const wayfire_view& view)
         {
-            if (!theme_t::shade_enabled)
+            if (!theme_t::shade_enabled || !can_use_shade())
                 return false;
 
             if (auto info{ view_info_t::get(view) })
