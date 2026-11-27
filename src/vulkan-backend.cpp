@@ -1,4 +1,4 @@
-#include "deco-vulkan.hpp"
+#include "vulkan-backend.hpp"
 #include "deco-theme.hpp"
 #include "shaders/shader-params.hpp"
 #include "gtk-compute.h"
@@ -851,21 +851,45 @@ struct vulkan_backend_t::impl_t
     }
 };
 
-vulkan_backend_t::vulkan_backend_t() : impl(std::make_unique<impl_t>())
-{}
+vulkan_backend_t::vulkan_backend_t() = default;
 
 vulkan_backend_t::~vulkan_backend_t() = default;
 
-bool vulkan_backend_t::update(const wf::geometry_t& rectangle, float scale, bool active,
-    double title_height, bool render_decorations)
+vulkan_backend_t::impl_t& vulkan_backend_t::ensure_impl()
 {
-    return impl->update(rectangle, scale, active, title_height, render_decorations);
+    if (!impl)
+    {
+        impl = std::make_unique<impl_t>();
+    }
+    return *impl;
 }
 
-bool vulkan_backend_t::render(const wf::scene::render_instruction_t& data,
-    const wf::geometry_t& rectangle)
+bool vulkan_backend_t::update_gtk(const wf::scene::render_instruction_t&,
+    const wf::geometry_t& rectangle, float scale, bool active,
+    double title_height, bool render_decorations)
 {
-    return impl->render(data, rectangle);
+    return ensure_impl().update(rectangle, scale, active,
+        title_height, render_decorations);
+}
+
+bool vulkan_backend_t::update_effects(const wf::scene::render_instruction_t&,
+    const wf::geometry_t&, float, bool, std::optional<wf::pointf_t>, int, int, int)
+{
+    return false;
+}
+
+void vulkan_backend_t::render(const wf::scene::render_instruction_t& data,
+    const wf::geometry_t& rectangle, float)
+{
+    if (impl)
+    {
+        impl->render(data, rectangle);
+    }
+}
+
+void vulkan_backend_t::effect_changed()
+{
+    impl.reset();
 }
 
 } // namespace wf::pixdecor

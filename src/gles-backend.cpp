@@ -29,20 +29,15 @@
 // #define __DEBUG_SHADER__
 // #define __DEBUG_SHADER_RENDER__
 
-#include <wayfire/core.hpp>
 #include <wayfire/debug.hpp>
 #include <wayfire/render.hpp>
 
 #include "deco-theme.hpp"
-#include "deco-shader.hpp"
+#include "gles-backend.hpp"
 
 #include "shaders/smoke-shaders.h"
 #include "shaders/shaders_gles.h"
 #include "shaders/shader_gtk_overlay.h"
-
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-    #include "deco-vulkan.hpp"
-#endif
 
 namespace wf::pixdecor
 {
@@ -82,7 +77,7 @@ static void seed_random()
     srandom(ts.tv_nsec);
 }
 
-void shader_t::destroy_programs()
+void gles_backend_t::destroy_programs()
 {
     if (motion_program != GLuint(-1))
     {
@@ -122,7 +117,7 @@ const char* effect_type_text(effect_t type);
 const char* overlay_engine_text(overlay_t overlay);
 
 
-void shader_t::create_programs()
+void gles_backend_t::create_programs()
 {
     destroy_programs();
 #ifdef __DEBUG_SHADER__
@@ -208,7 +203,7 @@ void shader_t::create_programs()
     });
 }
 
-shader_t::shader_t()
+gles_backend_t::gles_backend_t()
         : px_width(-1)
         , px_height(-1)
 {
@@ -219,22 +214,17 @@ shader_t::shader_t()
 
     texture = b0u = b0v = b0d = b1u = b1v = b1d = GLuint(-1);
 
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-    if (!wf::get_core().is_vulkan())
-#endif
-    {
-        create_programs();
-    }
+    create_programs();
     seed_random();
 }
 
-shader_t::~shader_t()
+gles_backend_t::~gles_backend_t()
 {
     destroy_programs();
     destroy_textures();
 }
 
-void shader_t::create_textures()
+void gles_backend_t::create_textures()
 {
     GL_CALL(glGenTextures(1, &texture));
     GL_CALL(glGenTextures(1, &b0u));
@@ -245,7 +235,7 @@ void shader_t::create_textures()
     GL_CALL(glGenTextures(1, &b1d));
 }
 
-void shader_t::destroy_textures()
+void gles_backend_t::destroy_textures()
 {
     if (texture != GLuint(-1))
     {
@@ -273,7 +263,7 @@ int round_up_div(int a, int b)
     return (a + b - 1) / b;
 }
 
-void shader_t::dispatch_region(const wf::region_t& region)
+void gles_backend_t::dispatch_region(const wf::region_t& region)
 {
     std::vector<int> values;
 
@@ -312,7 +302,7 @@ void shader_t::dispatch_region(const wf::region_t& region)
     GL_CALL(glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT));
 }
 
-void shader_t::render_region(GLuint program, const wf::region_t& region, const wf::dimensions_t& size)
+void gles_backend_t::render_region(GLuint program, const wf::region_t& region, const wf::dimensions_t& size)
 {
     GL_CALL(glUseProgram(program));
     GL_CALL(glUniform1i(5, size.width));
@@ -320,7 +310,7 @@ void shader_t::render_region(GLuint program, const wf::region_t& region, const w
     dispatch_region(region);
 }
 
-void shader_t::recreate_textures()
+void gles_backend_t::recreate_textures()
 {
     if ((px_width <= 0) || (px_height <= 0))
     {
@@ -415,20 +405,9 @@ void shader_t::recreate_textures()
     GL_CALL(glDeleteFramebuffers(1, &fb));
 }
 
-void shader_t::render(const wf::scene::render_instruction_t& data,
+void gles_backend_t::render(const wf::scene::render_instruction_t& data,
                       const wf::geometry_t& rectangle, float scale)
 {
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-    if (wf::get_core().is_vulkan())
-    {
-        if (texture_valid && vulkan_backend)
-        {
-            vulkan_backend->render(data, rectangle);
-        }
-        return;
-    }
-#endif
-
     if (!texture_valid)
     {
         return;
@@ -468,7 +447,7 @@ void shader_t::render(const wf::scene::render_instruction_t& data,
 
 #ifdef __DEBUG_SHADER_RENDER__
 
-void shader_t::dump_box_shadow_shader(int Wp, int Hp, float scale)
+void gles_backend_t::dump_box_shadow_shader(int Wp, int Hp, float scale)
 {
     GLuint fbo; GLint old_fbo;
     GL_CALL(glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo));
@@ -624,7 +603,7 @@ static const auto glUniformShadow(GLint location, const css::shadow_t& s)
     return glUniform4f(location, s.x_offset, s.y_offset, σ, s.spread_radius);
 }
 
-void shader_t::upload_box_shadow_static(GLuint program) // TODO, const PluginSettings& s)
+void gles_backend_t::upload_box_shadow_static(GLuint program) // TODO, const PluginSettings& s)
 {
     GL_CALL(glUseProgram(program));
 #ifdef __DEBUG_SHADER__
@@ -649,24 +628,11 @@ void shader_t::upload_box_shadow_static(GLuint program) // TODO, const PluginSet
     // GL_CALL(glUniform1f(13, theme_t::deco_params.size));  // shadow width    = 23
 }
 
-bool shader_t::update_gtk(const wf::scene::render_instruction_t& data,
+bool gles_backend_t::update_gtk(const wf::scene::render_instruction_t& data,
                           const wf::geometry_t& rectangle, float scale,
                           bool activated, double title_height, bool render_decorations)
 {
     texture_valid = false;
-
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-    if (wf::get_core().is_vulkan())
-    {
-        if (!vulkan_backend)
-        {
-            vulkan_backend = std::make_unique<vulkan_backend_t>();
-        }
-        texture_valid = vulkan_backend->update(
-            rectangle, scale, activated, title_height, render_decorations);
-        return texture_valid;
-    }
-#endif
 
     if ((rectangle.width > 0) && (rectangle.height > 0))
     {
@@ -789,21 +755,12 @@ if (!dumped && activated) {
     return false;
 }
 
-bool shader_t::update_effects(const wf::scene::render_instruction_t& data,
+bool gles_backend_t::update_effects(const wf::scene::render_instruction_t& data,
                               const wf::geometry_t& rectangle, float scale,
                               bool activated, std::optional<wf::pointf_t> pt,
                               int title_height, int border_size, int shadow_size)
 {
     texture_valid = false;
-
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-    if (wf::get_core().is_vulkan())
-    {
-        // The first Vulkan backend covers the GTK decoration shader. Other
-        // GLES-only effects are skipped instead of entering a GLES context.
-        return false;
-    }
-#endif
 
 	bool fluid = (theme_t::effect_type == effect_t::smoke) || (theme_t::effect_type == effect_t::ink);
 
@@ -1000,17 +957,9 @@ bool shader_t::update_effects(const wf::scene::render_instruction_t& data,
     return true;
 }
 
-void shader_t::effect_changed()
+void gles_backend_t::effect_changed()
 {
     texture_valid = false;
-
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-    if (wf::get_core().is_vulkan())
-    {
-        vulkan_backend.reset();
-        return;
-    }
-#endif
 
     create_programs();
     wf::gles::run_in_context([&]

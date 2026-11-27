@@ -1,6 +1,6 @@
 pixdecor_sources = [
     'pixdecor.cpp', 'deco-theme.cpp', 'deco-layout.cpp',
-    'deco-cairo.cpp', 'deco-surface.cpp', 'deco-shader.cpp',
+    'deco-cairo.cpp', 'deco-surface.cpp', 'gles-backend.cpp',
     'deco-settings.cpp', 'deco-gtk-theme.cpp', 'gtk_settings.cpp',
     'deco-theme-update.cpp',
 ]
@@ -26,7 +26,7 @@ if vulkan_enabled
         pixdecor_sources += header
     endforeach
 
-    pixdecor_sources += ['deco-vulkan.cpp', 'shade-vulkan.cpp']
+    pixdecor_sources += ['vulkan-backend.cpp', 'shade-vulkan.cpp']
     pixdecor_dependencies += vulkan_dependency
 endif
 

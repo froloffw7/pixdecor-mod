@@ -10,8 +10,13 @@
 
 #include "deco-theme.hpp"
 #include "deco-layout.hpp"
-#include "deco-shader.hpp"
+#include "deco-backend.hpp"
+#include "gles-backend.hpp"
 #include "deco-surface.hpp"
+
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+    #include "vulkan-backend.hpp"
+#endif
 
 namespace wf::pixdecor
 {
@@ -111,6 +116,7 @@ class simple_decoration_node_t : public wf::scene::node_t
     uint32_t                    cached_tiled_edges;
     float                       cached_scale = 0.0f;
     bool                        update_texture;
+    std::unique_ptr<decoration_backend_t> backend;
 
     wf::regionf_t               cached_input_region;
     std::optional<wf::pointf_t> cursor_position;
@@ -123,12 +129,26 @@ class simple_decoration_node_t : public wf::scene::node_t
         cached_margins  = theme_t::get_margins(is_maximized());
     }
 
-  public:
-    shader_t      shader;
+    std::unique_ptr<decoration_backend_t> create_backend()
+    {
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+        if (wf::get_core().is_vulkan())
+        {
+            return std::make_unique<vulkan_backend_t>();
+        }
+#endif
+        return std::make_unique<gles_backend_t>();
+    }
 
+  public:
     void invalidate_texture()
     {
         update_texture = true;
+    }
+
+    void effect_changed()
+    {
+        backend->effect_changed();
     }
 
     simple_decoration_node_t(wayfire_toplevel_view top_view)
@@ -147,6 +167,7 @@ class simple_decoration_node_t : public wf::scene::node_t
         , cached_tiled_edges{0}
         , cached_scale{0.0f}
         , update_texture{true}
+        , backend{create_backend()}
     {
         sync_cache();
         // undecorate -> decorate drops title text
@@ -423,14 +444,14 @@ counter++;
             if (theme_t::is_gtk_overlay())
             {
                 const auto tb = theme_t::get_titlebar_height(is_maximized());
-                updated = shader.update_gtk(data, rectangle, scale, active,
+                updated = backend->update_gtk(data, rectangle, scale, active,
                     tb, !is_maximized());
             } else
             {
                 const auto tb     = theme_t::get_titlebar_height(is_maximized());
                 const auto border = theme_t::get_border_size(is_maximized());
                 const auto shadow = theme_t::get_shadow_size(is_maximized());
-                updated = shader.update_effects(data, rectangle, scale, active,
+                updated = backend->update_effects(data, rectangle, scale, active,
                     cursor_position, tb, border, shadow);
             }
 
@@ -446,7 +467,7 @@ counter++;
         
         // node::render()
         // 3) common texture output — identical for both engines
-        shader.render(data, rectangle, scale);
+        backend->render(data, rectangle, scale);
     }
 
     std::optional<wf::scene::input_node_t> find_node_at(const wf::pointf_t& at) override
@@ -894,7 +915,7 @@ void simple_decorator_t::invalidate_texture()
 void simple_decorator_t::effect_changed()
 {
     invalidate_texture();
-    node->shader.effect_changed();
+    node->effect_changed();
 }
 
 wf::decoration_margins_t simple_decorator_t::get_margins(const wf::toplevel_state_t& state)
