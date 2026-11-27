@@ -109,6 +109,8 @@ class simple_decoration_node_t : public wf::scene::node_t
     wf::geometry_t              cached_titlebar_geom;
     wf::geometry_t              cached_client_geom;
     uint32_t                    cached_tiled_edges;
+    float                       cached_scale = 0.0f;
+    bool                        update_texture;
 
     wf::regionf_t               cached_input_region;
     std::optional<wf::pointf_t> cursor_position;
@@ -124,6 +126,11 @@ class simple_decoration_node_t : public wf::scene::node_t
   public:
     shader_t      shader;
 
+    void invalidate_texture()
+    {
+        update_texture = true;
+    }
+
     simple_decoration_node_t(wayfire_toplevel_view top_view)
         : node_t(false)
         , _view{top_view->weak_from_this()}
@@ -138,6 +145,8 @@ class simple_decoration_node_t : public wf::scene::node_t
         , cached_titlebar_geom{0,0,0,0}
         , cached_client_geom{0,0,0,0}
         , cached_tiled_edges{0}
+        , cached_scale{0.0f}
+        , update_texture{true}
     {
         sync_cache();
         // undecorate -> decorate drops title text
@@ -193,6 +202,8 @@ class simple_decoration_node_t : public wf::scene::node_t
             if (active) state |= window_state_t::active;
             else        state &= ~window_state_t::active;
 
+            update_texture = true;
+
             if (auto view = _view.lock())
             {
                 // node->update_colors(active);
@@ -221,6 +232,7 @@ class simple_decoration_node_t : public wf::scene::node_t
                 //update_shadows_borders();
                 cached_titlebar_height = theme_t::get_titlebar_height(is_maximized());
                 cached_margins = theme_t::get_margins(is_maximized());
+                update_texture = true;
                 layout.set_tiled_edges(cached_tiled_edges); // Update titlebar button geometry
             }
         }
@@ -229,6 +241,7 @@ class simple_decoration_node_t : public wf::scene::node_t
     void set_maximized(bool maximize) {
         state &= ~WIN_STATE_EXCLUSIVE_MASK;
         if (maximize) state |= window_state_t::maximized;
+        update_texture = true;
     }
 
     void set_fullscreen(bool fullscreen) {
@@ -242,6 +255,7 @@ class simple_decoration_node_t : public wf::scene::node_t
             } else {
                 cached_titlebar_height = theme_t::get_titlebar_height(is_maximized());
                 cached_margins = theme_t::get_margins(is_maximized());
+                update_texture = true;
             }
             //update_shadows_borders();
             layout.set_fullscreen(fullscreen);
@@ -315,30 +329,34 @@ counter++;
 #endif
             auto renderables = layout.get_renderable_areas();
 
-            wf::gles::run_in_context([&]
+            auto render_content = [&]
             {
-                wf::gles::bind_render_buffer(data.target);
-                // double, output coordinates
+                if (scale != cached_scale)
+                {
+                    cached_scale = scale;
+                    update_texture = true;
+                }
+
+                // Output coordinates.
                 const auto vg = view->get_geometry();
                 const pointf_t pt { vg.x - geometry.x, vg.y - geometry.y };
-                // Compute the physical position of the client area
+                // Compute the physical position of the client area.
                 const double fx = std::floor(scale * pt.x); // + 0.5);
                 const double fy = std::floor(scale * pt.y); // + 0.5);
-                // Δ - for correction in the shader
+                // Delta for correction in the shader.
                 const wf::pointf_t micro_ofs{ pt.x - fx / scale, pt.y - fy / scale };
 #ifdef __DEBUG_SURFACE_RENDER__
                 LOGW(fmt_point(micro_ofs, " ==> micro_ofs"), fmt_geom(vg, " view "), fmt_point(pt, " client pt"),
                      " output scale=", scale);
 #endif
-                // scale = 8.0; // used for test shader positioning
-                // → shader.render(data, geometry, ...)
                 render_background(data, geometry - micro_ofs, scale, active);
-                // render_background(data, geometry, scale, active);
 
-                if (!theme_t::is_titlebar_visible(is_maximized()))  {
+                if (!theme_t::is_titlebar_visible(is_maximized()))
+                {
                     return;
                 }
-                /* Draw title & buttons */
+
+                /* Draw title & buttons. */
                 for (auto item : renderables)
                 {
                     if (!damage_intersects(data.damage, item->get_geometry()))
@@ -347,6 +365,20 @@ counter++;
                     }
                     item->render(data, active);
                 }
+            };
+
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+            if (wf::get_core().is_vulkan())
+            {
+                render_content();
+                return;
+            }
+#endif
+
+            wf::gles::run_in_context([&]
+            {
+                wf::gles::bind_render_buffer(data.target);
+                render_content();
             });
         }
     }
@@ -367,6 +399,14 @@ counter++;
         if ((theme_t::effect_type == effect_t::none) &&
             (theme_t::overlay_engine == overlay_t::none))
         {
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+            if (wf::get_core().is_vulkan())
+            {
+                data.pass->add_rect(theme_t::decoration_color(active),
+                    data.target, rectangle, data.damage);
+                return;
+            }
+#endif
             data.pass->custom_gles_subpass(data.target, [&] {
                 wf::gles::for_each_scissor_rect(data.target, data.damage, [&] {
                     OpenGL::render_rectangle(rectangle, theme_t::decoration_color(active),
@@ -375,16 +415,33 @@ counter++;
             });
             return;
         }
-        // 2) texture update — by the theme engine
-        if (theme_t::is_gtk_overlay()) {
-            const auto tb = theme_t::get_titlebar_height(is_maximized());
-            shader.update_gtk(data, rectangle, scale, active, tb, !is_maximized());
-        } else {
-            const auto tb     = theme_t::get_titlebar_height(is_maximized());
-            const auto border = theme_t::get_border_size(is_maximized());
-            const auto shadow = theme_t::get_shadow_size(is_maximized());
-            shader.update_effects(data, rectangle, scale, active, cursor_position,
-                                  tb, border, shadow);
+        // Update the texture only when its inputs changed. Smoke/ink and
+        // explicitly animated effects still require per-frame updates.
+        if (update_texture)
+        {
+            bool updated = false;
+            if (theme_t::is_gtk_overlay())
+            {
+                const auto tb = theme_t::get_titlebar_height(is_maximized());
+                updated = shader.update_gtk(data, rectangle, scale, active,
+                    tb, !is_maximized());
+            } else
+            {
+                const auto tb     = theme_t::get_titlebar_height(is_maximized());
+                const auto border = theme_t::get_border_size(is_maximized());
+                const auto shadow = theme_t::get_shadow_size(is_maximized());
+                updated = shader.update_effects(data, rectangle, scale, active,
+                    cursor_position, tb, border, shadow);
+            }
+
+            if (updated)
+            {
+                const bool animated = theme_t::effect_animation_enabled &&
+                    (!theme_t::effect_animate_focused_only || active);
+                update_texture = animated ||
+                    (theme_t::effect_type == effect_t::smoke) ||
+                    (theme_t::effect_type == effect_t::ink);
+            }
         }
         
         // node::render()
@@ -600,6 +657,7 @@ if (c++ % 60 == 0) {
 
     void recreate_frame()
     {
+        update_texture = true;
         sync_cache();
 
         update_decoration_size();
@@ -681,6 +739,7 @@ if (c++ % 60 == 0) {
                     layout.clear();
                     cached_input_region.clear();
                 }
+                update_texture = true;
             }
         }
         size = dims;
@@ -823,11 +882,18 @@ void simple_decorator_t::update_decoration_size()
 
 void simple_decorator_t::update_colors()
 {
+    invalidate_texture();
     theme_t::update();
+}
+
+void simple_decorator_t::invalidate_texture()
+{
+    node->invalidate_texture();
 }
 
 void simple_decorator_t::effect_changed()
 {
+    invalidate_texture();
     node->shader.effect_changed();
 }
 

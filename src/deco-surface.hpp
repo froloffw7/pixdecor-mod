@@ -25,6 +25,7 @@ class simple_decorator_t : public wf::custom_data_t
     simple_decorator_t(wayfire_toplevel_view view);
     ~simple_decorator_t();
     void                     update_colors();
+    void                     invalidate_texture();
     void                     recreate_frame();
     void                     update_decoration_size();
     void                     update_animation();

@@ -4,8 +4,14 @@
 #include <GLES3/gl32.h>
 #include <wayfire/scene-render.hpp>
 
+#include <memory>
+
 namespace wf::pixdecor
 {
+
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+class vulkan_backend_t;
+#endif
 
 class shader_t
 {
@@ -31,6 +37,12 @@ class shader_t
     int    px_width;
     int    px_height;
 
+    bool texture_valid = false;
+
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+    std::unique_ptr<vulkan_backend_t> vulkan_backend;
+#endif
+
     void create_programs();
     void destroy_programs();
 
@@ -51,11 +63,11 @@ class shader_t
     shader_t();
     ~shader_t();
     // GTK theme shader
-    void update_gtk(const wf::scene::render_instruction_t& data,
+    bool update_gtk(const wf::scene::render_instruction_t& data,
                     const wf::geometry_t& rectangle, float scale,
                     bool activated, double title_height, bool render_decorations);
     // Other effects/overlays shaders
-    void update_effects(const wf::scene::render_instruction_t& data,
+    bool update_effects(const wf::scene::render_instruction_t& data,
                         const wf::geometry_t& rectangle, float scale,
                         bool activated, std::optional<wf::pointf_t> pt, 
                         int title_height, int border_size, int shadow_size);

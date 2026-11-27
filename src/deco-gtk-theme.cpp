@@ -59,6 +59,43 @@ inline std::string fmt_margins(const marg_t& m, const std::string& header = "mar
     return os.str();
 }
 
+// Функция проверяет путь и раскрывает ~/ в абсолютный путь
+static fs::path expand_user_home(const std::string& path_str) {
+    fs::path p(path_str);
+
+    // 1. Проверяем, начинается ли строка с "~/"
+    if (path_str == "~" || path_str.rfind("~/", 0) == 0) {
+        // Получаем путь к домашней директории из переменной окружения HOME
+        const char* home_env = std::getenv("HOME");
+
+        if (home_env) {
+            fs::path home_path(home_env);
+
+            // Если путь был просто "~", возвращаем home
+            if (path_str == "~") {
+                return home_path;
+            }
+
+            // Иначе отрезаем "~/" (первые 2 символа) и прибавляем остаток к home_path
+            return home_path / path_str.substr(2);
+        }
+    }
+
+    // 2. Если путь не относился к домашней папке, возвращаем как есть
+    return p;
+}
+
+
+static void resolve_path(const std::string& settings_dir, std::string& path)
+{
+    fs::path resolved = expand_user_home(path);
+    if (resolved.is_absolute()) {
+        path = resolved.string();
+    } else {
+        path = settings_dir + path;
+    }
+}
+
 bool load_gtk_theme(const std::string& filepath, gtk_theme_t& settings) {
     fs::path path(filepath);
     // Check that the object exists AND is a regular file (not a directory)
@@ -67,6 +104,10 @@ bool load_gtk_theme(const std::string& filepath, gtk_theme_t& settings) {
     }
     std::ifstream file(filepath);
     if (!file.is_open()) return false;
+
+    // Directory with settings
+    std::string directory = path.parent_path().string();
+    if (directory.back() != '/') directory += '/';
 
     std::string line;
     std::string current_section = "";
@@ -190,18 +231,22 @@ bool load_gtk_theme(const std::string& filepath, gtk_theme_t& settings) {
 
             else if (key.rfind("close_", 0) == 0) {
                 std::string state = key.substr(6);
+                resolve_path(directory, val);
                 set_icon(settings.icons.close, state, val);
             }
             else if (key.rfind("minimize_", 0) == 0) {
                 std::string state = key.substr(9);
+                resolve_path(directory, val);
                 set_icon(settings.icons.minimize, state, val);
             }
             else if (key.rfind("maximize_", 0) == 0) {
                 std::string state = key.substr(9);
+                resolve_path(directory, val);
                 set_icon(settings.icons.maximize, state, val);
             }
             else if (key.rfind("restore_", 0) == 0) {
                 std::string state = key.substr(8);
+                resolve_path(directory, val);
                 set_icon(settings.icons.restore, state, val);
             } else {
                 unsupported_key = true;

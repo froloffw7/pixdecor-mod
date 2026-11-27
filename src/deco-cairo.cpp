@@ -173,6 +173,14 @@ void title_t::render(const wf::scene::render_instruction_t& data,
         return;
     }
 
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+    if (wf::get_core().is_vulkan())
+    {
+        data.pass->add_texture(texture.get_texture(), data.target, geometry, data.damage, 1.0f);
+        return;
+    }
+#endif
+
     OpenGL::render_texture(
         wf::gles_texture_t{ texture.get_texture() },
         data.target,
@@ -276,6 +284,15 @@ void button_t::render(const wf::scene::render_instruction_t& data,
             LOGE("Attempting to render an empty/null texture!");
             return;
         }
+
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+        if (wf::get_core().is_vulkan())
+        {
+            data.pass->add_texture(texture.get_texture(), data.target, geometry, data.damage, alpha);
+            return;
+        }
+#endif
+
         OpenGL::render_texture(
             wf::gles_texture_t{ texture.get_texture() },
             data.target, geometry,

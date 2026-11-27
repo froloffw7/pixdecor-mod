@@ -162,6 +162,7 @@ static void apply(resync_t r)
     case resync_t::repaint:
         for_each_decorated_view([](const view_info_t& info)
         {
+            info.deco->invalidate_texture();
             info.toplevel->damage();
         });
         return;

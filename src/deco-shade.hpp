@@ -130,6 +130,14 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
         // Two-pass variant. TODO - separate shader
         void render(const wf::scene::render_instruction_t& data)
         {
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
+            if (wf::get_core().is_vulkan())
+            {
+                // Shading remains GLES-only in the first Vulkan integration.
+                return;
+            }
+#endif
+
             wf::geometry_t geom;
             auto progress_height = self->progress_height(geom);
 

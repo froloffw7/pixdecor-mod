@@ -1,0 +1,30 @@
+#version 450
+#extension GL_ARB_shading_language_include : require
+
+precision highp float;
+precision highp int;
+precision highp image2D;
+
+#include "decoration.glsl"
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, rgba32f) uniform writeonly image2D out_tex;
+
+layout(push_constant, std430) uniform PushConstants {
+    DecorationParams params;
+} push;
+
+layout(set = 0, binding = 1, std430) readonly buffer ShadowData {
+    ShadowSet sets[2];
+} shadow_data;
+
+void main() {
+    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+    if (pos.x >= push.params.width || pos.y >= push.params.height) {
+        return;
+    }
+
+    ShadowSet selected = push.params.is_active ? shadow_data.sets[0] : shadow_data.sets[1];
+    imageStore(out_tex, pos, decorate_pixel(pos, push.params, selected));
+}
