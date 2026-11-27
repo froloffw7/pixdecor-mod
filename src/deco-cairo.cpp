@@ -1,4 +1,3 @@
-#include <wayfire/opengl.hpp>
 #include <wayfire/plugins/common/cairo-util.hpp>
 
 #include "deco-theme.hpp"
@@ -21,10 +20,10 @@ void title_t::set_text(const std::string& text) {
     title_text = text;
     /*
      * Reset the texture (texture = {}):
-     * 1. Creates a new "empty" texture (OpenGL ID = 0).
+     * 1. Creates a new empty texture wrapper.
      * 2. Overwrites the current variable.
      * 3. On overwrite, the destructor of the old wf::owned_texture_t is called automatically.
-     * 4. The destructor calls glDeleteTextures(), safely freeing video memory.
+     * 4. The destructor releases the old wlr texture.
      * Result: no memory leaks, and the text is redrawn from scratch on the next frame.
      * On the next render() --> update_texture() call, a new one will be generated.
      */
@@ -173,28 +172,7 @@ void title_t::render(const wf::scene::render_instruction_t& data,
         return;
     }
 
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-    if (wf::get_core().is_vulkan())
-    {
-        data.pass->add_texture(texture.get_texture(), data.target, geometry, data.damage, 1.0f);
-        return;
-    }
-#endif
-
-    OpenGL::render_texture(
-        wf::gles_texture_t{ texture.get_texture() },
-        data.target,
-        geometry,
-        glm::vec4(1.0f),
-        OpenGL::RENDER_FLAG_CACHED);
-
-    data.pass->custom_gles_subpass(data.target, [&] {
-        wf::gles::for_each_scissor_rect(data.target, data.damage, [&] {
-            OpenGL::draw_cached();
-        });
-    });
-
-    OpenGL::clear_cached();
+    data.pass->add_texture(texture.get_texture(), data.target, geometry, data.damage, 1.0f);
 }
 
 button_t::button_t(button_type_t btn_type, std::function<void()> damage_cb)
@@ -285,28 +263,7 @@ void button_t::render(const wf::scene::render_instruction_t& data,
             return;
         }
 
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-        if (wf::get_core().is_vulkan())
-        {
-            data.pass->add_texture(texture.get_texture(), data.target, geometry, data.damage, alpha);
-            return;
-        }
-#endif
-
-        OpenGL::render_texture(
-            wf::gles_texture_t{ texture.get_texture() },
-            data.target, geometry,
-            {1.0f, 1.0f, 1.0f, alpha},
-            OpenGL::RENDER_FLAG_CACHED
-        );
-
-        data.pass->custom_gles_subpass(data.target, [&] {
-            wf::gles::for_each_scissor_rect(data.target, data.damage, [&] {
-                OpenGL::draw_cached();
-            });
-        });
-
-        OpenGL::clear_cached();
+        data.pass->add_texture(texture.get_texture(), data.target, geometry, data.damage, alpha);
     };
 
 /*  Truth table

@@ -39,24 +39,22 @@ Compute shader → VkImage → Graphics shader → Wayfire render target
 ### 2. Code separation scheme
 
 ```text
-deco-surface.cpp
+simple_decoration_node_t / deco-surface.cpp
     │
-    │ determines window geometry, scale, and active state
+    │ owns std::unique_ptr<decoration_backend_t>
     ▼
-shader_t / deco-shader.cpp
+decoration_backend_t / deco-backend.hpp
     │
-    ├─ Wayfire uses GLES
-    │      └─ existing GLES code: glDispatchCompute + GL texture
+    ├─ gles_backend_t / gles-backend.cpp
+    │      └─ glDispatchCompute + GL texture
     │
-    └─ Wayfire uses Vulkan
-           └─ vulkan_backend_t / deco-vulkan.cpp
-                  │
-                  ├─ Compute pipeline
-                  │      └─ gtk-compute.comp
-                  │             └─ decoration.glsl
-                  │
-                  └─ Graphics pipeline
-                         └─ present.vert + present.frag
+    └─ vulkan_backend_t / vulkan-backend.cpp
+           ├─ Compute pipeline
+           │      └─ gtk-compute.comp
+           │             └─ decoration.glsl
+           │
+           └─ Graphics pipeline
+                  └─ present.vert + present.frag
 ```
 
 #### `deco-surface.cpp` — render organization
@@ -75,27 +73,29 @@ This separation allows window geometry to be calculated in the same way regardle
 
 ---
 
-#### `shader_t` — facade over GPU backends
+#### `decoration_backend_t` — common backend interface
 
-`shader_t` remains the single entry point for the rest of the plugin:
+`simple_decoration_node_t` owns a `std::unique_ptr<decoration_backend_t>` and selects the concrete implementation once:
 
 ```cpp
-shader.update_gtk(...);
-shader.render(...);
+backend->update_gtk(...);
+backend->update_effects(...);
+backend->render(...);
+backend->effect_changed();
 ```
 
-Internally, it selects the implementation:
+The interface is implemented by:
 
-- GLES — existing code;
-- Vulkan — `vulkan_backend_t`.
+- `gles_backend_t` — GL programs, textures, uniforms, and `glDispatchCompute`;
+- `vulkan_backend_t` — Vulkan compute and presentation resources.
 
-When running with Vulkan, `shader_t` no longer compiles GLES programs or creates GL textures. When running with GLES, Vulkan resources are not created.
+The GLES backend contains no Vulkan code, and the Vulkan backend contains no GLES code. Backend-specific validity state, such as `texture_valid`, also stays inside the corresponding backend.
 
-**Why:** minimize changes in the rest of the plugin and preserve GLES as a working fallback.
+**Why:** the node coordinates backend policy without knowing either rendering API.
 
 ---
 
-#### `deco-vulkan.cpp` — Vulkan infrastructure
+#### `vulkan-backend.cpp` — Vulkan infrastructure
 
 This module is responsible for resources that are unavailable to ordinary shader code:
 
@@ -277,7 +277,7 @@ This catches ABI errors at build time.
 
 The titlebar and buttons are created with Cairo and then converted into `wlr_texture`.
 
-To output them in Vulkan, the following is used:
+Both GLES and Vulkan output them through the renderer-neutral API:
 
 ```cpp
 data.pass->add_texture(...);
@@ -297,7 +297,7 @@ Meson checks:
 WF_HAS_VULKANFX
 ```
 
-If Wayfire is built without Vulkan, the `deco-vulkan.cpp` file is not compiled at all, and the shaders are not generated.
+If Wayfire is built without Vulkan, the `vulkan-backend.cpp` and `shade-vulkan.cpp` files are not compiled at all, and the Vulkan shaders are not generated.
 
 SPIR-V is generated from GLSL at build time using `glslangValidator` and embedded in the plugin.
 
@@ -352,9 +352,9 @@ It is set when:
 
 After a successful update, the flag is reset. In GLES, it remains set for smoke/ink and explicitly animated effects.
 
-#### `texture_valid` in `shader_t`
+#### `texture_valid` in `gles_backend_t`
 
-The flag means that the finished texture is valid and can be presented.
+The flag means that the finished texture is valid and can be presented. The Vulkan backend uses `image_initialized` for the same purpose.
 
 It differs from `update_texture`:
 
@@ -385,7 +385,7 @@ Shade retains the common transformer and animation but uses a separate Vulkan gr
 get_texture() → shade.vert + shade.frag → two scissored passes
 ```
 
-The `shade-vulkan.cpp` module creates the pipeline once and stores it in `vulkan_render_state_t`. For each frame:
+The `shade-vulkan.cpp` module creates the pipeline once and stores it in `vulkan_render_state_t`. It returns `rendered`, `fallback_required`, or `inactive`, so `deco-shade.hpp` does not need to query the active renderer directly. For each frame:
 
 1. A single texture of the transformed window is obtained at `data.target.scale`, so fractional output scale is supported.
 2. Bilinear filtering is enabled.
@@ -437,24 +437,22 @@ Compute shader → VkImage → Graphics shader → render target Wayfire
 ### 2. Схема разделения кода
 
 ```text
-deco-surface.cpp
+simple_decoration_node_t / deco-surface.cpp
     │
-    │ определяет геометрию окна, масштаб, активность
+    │ владеет std::unique_ptr<decoration_backend_t>
     ▼
-shader_t / deco-gles.cpp
+decoration_backend_t / deco-backend.hpp
     │
-    ├─ Wayfire использует GLES
-    │      └─ старый GLES-код: glDispatchCompute + GL-текстура
+    ├─ gles_backend_t / gles-backend.cpp
+    │      └─ glDispatchCompute + GL-текстура
     │
-    └─ Wayfire использует Vulkan
-           └─ vulkan_backend_t / deco-vulkan.cpp
-                  │
-                  ├─ Compute pipeline
-                  │      └─ gtk-compute.comp
-                  │             └─ decoration.glsl
-                  │
-                  └─ Graphics pipeline
-                         └─ present.vert + present.frag
+    └─ vulkan_backend_t / vulkan-backend.cpp
+           ├─ Compute pipeline
+           │      └─ gtk-compute.comp
+           │             └─ decoration.glsl
+           │
+           └─ Graphics pipeline
+                  └─ present.vert + present.frag
 ```
 
 #### `deco-surface.cpp` — организация рендера
@@ -473,27 +471,29 @@ shader_t / deco-gles.cpp
 
 ---
 
-#### `shader_t` — фасад над GPU-бэкендами
+#### `decoration_backend_t` — общий интерфейс бэкендов
 
-`shader_t` остаётся единой точкой входа для остального плагина:
+`simple_decoration_node_t` владеет `std::unique_ptr<decoration_backend_t>` и один раз выбирает конкретную реализацию:
 
 ```cpp
-shader.update_gtk(...);
-shader.render(...);
+backend->update_gtk(...);
+backend->update_effects(...);
+backend->render(...);
+backend->effect_changed();
 ```
 
-Внутри он выбирает реализацию:
+Интерфейс реализуют:
 
-- GLES — существующий код;
-- Vulkan — `vulkan_backend_t`.
+- `gles_backend_t` — GL-программы, текстуры, uniforms и `glDispatchCompute`;
+- `vulkan_backend_t` — ресурсы Vulkan compute и presentation.
 
-При запуске с Vulkan `shader_t` больше не компилирует GLES-программы и не создаёт GL-текстуры. При запуске с GLES Vulkan-ресурсы не создаются.
+GLES-бэкенд не содержит Vulkan-кода, а Vulkan-бэкенд — GLES-кода. Состояние корректности ресурсов, например `texture_valid`, также остаётся внутри соответствующего бэкенда.
 
-**Зачем:** минимизировать изменения в остальном плагине и сохранить GLES как работающий fallback.
+**Зачем:** node управляет выбором бэкенда, не зная ни один из графических API.
 
 ---
 
-#### `deco-vulkan.cpp` — Vulkan-инфраструктура
+#### `vulkan-backend.cpp` — Vulkan-инфраструктура
 
 Этот модуль отвечает за ресурсы, которые недоступны обычному шейдерному коду:
 
@@ -675,7 +675,7 @@ static_assert(sizeof(ShadowBuffer) == 288);
 
 Заголовок и кнопки создаются через Cairo, а затем превращаются в `wlr_texture`.
 
-Для их вывода во Vulkan используется:
+И GLES, и Vulkan выводят их через renderer-neutral API:
 
 ```cpp
 data.pass->add_texture(...);
@@ -695,7 +695,7 @@ Meson проверяет:
 WF_HAS_VULKANFX
 ```
 
-Если Wayfire собран без Vulkan, файлы `deco-vulkan.cpp` вообще не компилируются, а шейдеры не генерируются.
+Если Wayfire собран без Vulkan, файлы `vulkan-backend.cpp` и `shade-vulkan.cpp` вообще не компилируются, а Vulkan-шейдеры не генерируются.
 
 SPIR-V создаётся из GLSL во время сборки через `glslangValidator` и встраивается в плагин.
 
@@ -750,9 +750,9 @@ SPIR-V создаётся из GLSL во время сборки через `gls
 
 После успешного обновления флаг сбрасывается. В GLES для smoke/ink и явно анимированных эффектов он остаётся установленным.
 
-#### `texture_valid` в `shader_t`
+#### `texture_valid` в `gles_backend_t`
 
-Флаг означает, что готовая текстура корректна и может быть выведена.
+Флаг означает, что готовая текстура корректна и может быть выведена. Во Vulkan-бэкенде ту же роль выполняет `image_initialized`.
 
 Он отличается от `update_texture`:
 
@@ -783,7 +783,7 @@ Shade сохраняет общий transformer и анимацию, но исп
 get_texture() → shade.vert + shade.frag → два scissored-прохода
 ```
 
-Модуль `shade-vulkan.cpp` создаёт pipeline один раз и хранит его в `vulkan_render_state_t`. Для каждого кадра:
+Модуль `shade-vulkan.cpp` создаёт pipeline один раз и хранит его в `vulkan_render_state_t`. Он возвращает `rendered`, `fallback_required` или `inactive`, поэтому `deco-shade.hpp` не должен напрямую запрашивать активный рендерер. Для каждого кадра:
 
 1. Получается одна текстура трансформированного окна в масштабе `data.target.scale`, поэтому поддерживается дробный output scale.
 2. Включается bilinear filtering.
@@ -795,4 +795,3 @@ get_texture() → shade.vert + shade.frag → два scissored-прохода
 Дробные destination-координаты сохраняются в vertex shader, поэтому анимация не округляется до целого `wlr_box`, как в варианте с `add_texture()`.
 
 GLES-путь сохраняет двухпроходную схему; изменился только масштаб исходной текстуры. Новый Vulkan-путь не требует compute queue, storage image или отдельного offscreen image.
-

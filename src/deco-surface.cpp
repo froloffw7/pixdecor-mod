@@ -407,11 +407,8 @@ counter++;
     /**
      * Fill the given rectangle with the background color(s).
      *
-     * @param fb The target framebuffer, must have been bound already
      * @param rectangle The rectangle to redraw.
-     * @param scissor The GL scissor rectangle to use.
-     * @param active Whether to use active or inactive colors
-     * Don't use cursor position
+     * @param active Whether to use active or inactive colors.
      */
     void render_background(const wf::scene::render_instruction_t& data,
                            const wf::geometry_t& rectangle, float scale, bool active)
@@ -420,20 +417,8 @@ counter++;
         if ((theme_t::effect_type == effect_t::none) &&
             (theme_t::overlay_engine == overlay_t::none))
         {
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-            if (wf::get_core().is_vulkan())
-            {
-                data.pass->add_rect(theme_t::decoration_color(active),
-                    data.target, rectangle, data.damage);
-                return;
-            }
-#endif
-            data.pass->custom_gles_subpass(data.target, [&] {
-                wf::gles::for_each_scissor_rect(data.target, data.damage, [&] {
-                    OpenGL::render_rectangle(rectangle, theme_t::decoration_color(active),
-                        wf::gles::render_target_orthographic_projection(data.target));
-                });
-            });
+            data.pass->add_rect(theme_t::decoration_color(active),
+                data.target, rectangle, data.damage);
             return;
         }
         // Update the texture only when its inputs changed. Smoke/ink and

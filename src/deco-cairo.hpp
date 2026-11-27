@@ -2,6 +2,7 @@
 
 #include <wayfire/scene-render.hpp>
 #include <wayfire/plugins/common/cairo-util.hpp>
+#include <wayfire/util.hpp>
 
 #include "deco-settings.hpp"
 
@@ -50,7 +51,7 @@ class title_t
     double              total_width = 0.0;
 
     /**
-     * Update the text OpenGL texture when parameters change
+     * Update the text texture when parameters change
      */
     bool update_texture(const wf::geometry_t& geometry,
                         double                scale,

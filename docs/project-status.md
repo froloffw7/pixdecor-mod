@@ -25,6 +25,13 @@ There is no on-the-fly renderer switching.
 - The GLES build does not require Vulkan and still builds against Wayfire 0.11.
 - The Vulkan build has been verified against a local Wayfire 0.12 with `wlroots-vkfx`.
 
+#### Backend architecture
+
+- `simple_decoration_node_t` owns a common `decoration_backend_t` and selects the implementation once.
+- `gles_backend_t` contains only GLES code, while `vulkan_backend_t` contains only Vulkan code.
+- The titlebar, buttons, and flat background use renderer-neutral APIs.
+- Shade returns `rendered`, `fallback_required`, or `inactive`, so it does not query the renderer directly.
+
 #### GTK theme
 
 - A compute shader fills the GTK decoration texture.
@@ -118,6 +125,13 @@ In Vulkan, non-ported effects are skipped. In GLES, they retain their original b
 - GLES-сборка не требует Vulkan и продолжает собираться против Wayfire 0.11.
 - Vulkan-сборка проверена против локального Wayfire 0.12 с `wlroots-vkfx`.
 
+#### Архитектура backend-ов
+
+- `simple_decoration_node_t` владеет общим `decoration_backend_t` и выбирает реализацию один раз.
+- `gles_backend_t` содержит только GLES-код, `vulkan_backend_t` — только Vulkan.
+- Заголовок, кнопки и плоский фон используют renderer-neutral API.
+- Shade возвращает `rendered`, `fallback_required` или `inactive`, поэтому не проверяет рендерер напрямую.
+
 #### GTK theme
 
 - Compute shader рассчитывает текстуру GTK-декорации.
@@ -185,6 +199,3 @@ In Vulkan, non-ported effects are skipped. In GLES, they retain their original b
 2. Vulkan fragment fallback для GTK theme.
 3. Асинхронная синхронизация compute через semaphores вместо ожидания fence.
 4. Отдельный перенос остальных эффектов только при наличии конкретной потребности.
-
----
-

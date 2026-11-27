@@ -74,14 +74,14 @@ shade_vulkan_state_t* ensure_shade_vulkan(wf::vulkan_render_state_t& state)
 
 } // namespace
 
-bool render_shade_vulkan(const wf::scene::render_instruction_t& data,
+shade_render_result_t render_shade_vulkan(const wf::scene::render_instruction_t& data,
     const std::shared_ptr<wf::texture_t>& texture,
     const wf::geometry_t& body_destination, const wf::regionf_t& body_damage,
     const wf::geometry_t& full_destination, const wf::regionf_t& titlebar_damage)
 {
     if (!texture)
     {
-        return false;
+        return shade_render_result_t::fallback_required;
     }
 
     texture->set_filter_mode(WLR_SCALE_FILTER_BILINEAR);
@@ -163,7 +163,13 @@ bool render_shade_vulkan(const wf::scene::render_instruction_t& data,
         draw_quad(full_destination, titlebar_damage);
     });
 
-    return rendered && pipeline_ready;
+    if (!rendered)
+    {
+        return shade_render_result_t::inactive;
+    }
+    return pipeline_ready
+        ? shade_render_result_t::rendered
+        : shade_render_result_t::fallback_required;
 }
 
 } // namespace wf::pixdecor

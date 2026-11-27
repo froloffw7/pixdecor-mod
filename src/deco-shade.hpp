@@ -158,27 +158,27 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
             auto region   = data.damage & geom;
 
 #if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-            if (wf::get_core().is_vulkan())
+            const wf::geometry_t full_destination{
+                dst_box.x1, dst_box.y1,
+                dst_box.x2 - dst_box.x1,
+                dst_box.y2 - dst_box.y1
+            };
+            wf::geometry_t body_destination = full_destination;
+            body_destination.y -= height - progress_height;
+
+            wf::geometry_t titlebar_clip = full_destination;
+            titlebar_clip.height = top;
+            const auto titlebar_damage = data.damage & titlebar_clip;
+
+            const auto result = render_shade_vulkan(data, src_tex,
+                body_destination, region,
+                full_destination, titlebar_damage);
+            if (result == shade_render_result_t::rendered)
             {
-                const wf::geometry_t full_destination{
-                    dst_box.x1, dst_box.y1,
-                    dst_box.x2 - dst_box.x1,
-                    dst_box.y2 - dst_box.y1
-                };
-                wf::geometry_t body_destination = full_destination;
-                body_destination.y -= height - progress_height;
-
-                wf::geometry_t titlebar_clip = full_destination;
-                titlebar_clip.height = top;
-                const auto titlebar_damage = data.damage & titlebar_clip;
-
-                if (render_shade_vulkan(data, src_tex,
-                    body_destination, region,
-                    full_destination, titlebar_damage))
-                {
-                    return;
-                }
-
+                return;
+            }
+            if (result == shade_render_result_t::fallback_required)
+            {
                 // Keep the window visible if the exact pipeline cannot be created.
                 static bool warned = false;
                 if (!warned)
