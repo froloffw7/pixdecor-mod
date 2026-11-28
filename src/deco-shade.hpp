@@ -2,8 +2,11 @@
 
 // #define __DEBUG_SHADE__
 
-#include <wayfire/opengl.hpp>
+#include <wayfire/debug.hpp>
 #include <wayfire/util/duration.hpp>
+#include <wayfire/view-transform.hpp>
+
+#include "shade-gles.hpp"
 
 #if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
     #include "shade-vulkan.hpp"
@@ -136,14 +139,11 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
         {
             wf::geometry_t geom;
             auto progress_height = self->progress_height(geom);
-
-            gl_geometry dst_box = {
-                .x1 = float(geom.x),
-                .y1 = float(geom.y),
-                .x2 = float(geom.x + geom.width),
-                .y2 = float(geom.y + geom.height)};
+            const wf::geometry_t full_destination{
+                geom.x, geom.y, geom.width, geom.height
+            };
 #ifdef __DEBUG_SHADE_RENDER__
-            LOGW(fmt_geom(geom, "src geom"), fmt_box(dst_box, " dst box"));
+            LOGW(fmt_geom(geom, "src geom"), fmt_geom(full_destination, " dst geom"));
 #endif
             auto top{ self->margins.top };
             auto height{ geom.height };
@@ -155,14 +155,8 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
             auto src_tex = wf::scene::transformer_render_instance_t<transformer_base_node_t>::get_texture(data.target.scale);
             if (!src_tex)
                 return;
-            auto region   = data.damage & geom;
+            auto region = data.damage & geom;
 
-#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
-            const wf::geometry_t full_destination{
-                dst_box.x1, dst_box.y1,
-                dst_box.x2 - dst_box.x1,
-                dst_box.y2 - dst_box.y1
-            };
             wf::geometry_t body_destination = full_destination;
             body_destination.y -= height - progress_height;
 
@@ -170,6 +164,7 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
             titlebar_clip.height = top;
             const auto titlebar_damage = data.damage & titlebar_clip;
 
+#if defined(PIXDECOR_HAS_VULKAN) && PIXDECOR_HAS_VULKAN
             const auto result = render_shade_vulkan(data, src_tex,
                 body_destination, region,
                 full_destination, titlebar_damage);
@@ -201,36 +196,9 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
             }
 #endif
 
-            wf::gles::run_in_context([&]
-            {
-                wf::gles::bind_render_buffer(data.target);
-                data.pass->custom_gles_subpass(data.target, [&]
-                {
-                    wf::gles::for_each_scissor_rect(data.target, region, [&] ()
-                    {
-                        OpenGL::render_transformed_texture(wf::gles_texture_t{ src_tex },
-                            { .x1 = dst_box.x1,
-                              .y1 = dst_box.y1 - float(height - progress_height),
-                              .x2 = dst_box.x2,
-                              .y2 = dst_box.y2 - float(height - progress_height) }, {},
-                            wf::gles::render_target_orthographic_projection(data.target), glm::vec4(1.0), 0);
-                    });
-                });
-
-                geom.y      -= top;
-                geom.height  = top;
-                region = data.damage & geom;
-
-                data.pass->custom_gles_subpass(data.target, [&]
-                {
-                    wf::gles::for_each_scissor_rect(data.target, region, [&] ()
-                    {
-                        OpenGL::render_transformed_texture(wf::gles_texture_t{src_tex}, dst_box, {},
-                            wf::gles::render_target_orthographic_projection(data.target), glm::vec4(1.0), 0);
-                    });
-                });
-
-            });
+            render_shade_gles(data, src_tex,
+                body_destination, region,
+                full_destination, titlebar_damage);
         }
     };
 

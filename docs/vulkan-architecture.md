@@ -385,7 +385,7 @@ Shade retains the common transformer and animation but uses a separate Vulkan gr
 get_texture() → shade.vert + shade.frag → two scissored passes
 ```
 
-The `shade-vulkan.cpp` module creates the pipeline once and stores it in `vulkan_render_state_t`. It returns `rendered`, `fallback_required`, or `inactive`, so `deco-shade.hpp` does not need to query the active renderer directly. For each frame:
+GLES rendering is isolated in `shade-gles.cpp`, while `shade-vulkan.cpp` creates the Vulkan pipeline once and stores it in `vulkan_render_state_t`. The Vulkan helper returns `rendered`, `fallback_required`, or `inactive`, so `deco-shade.hpp` contains only common geometry, animation, and renderer dispatch. For each frame:
 
 1. A single texture of the transformed window is obtained at `data.target.scale`, so fractional output scale is supported.
 2. Bilinear filtering is enabled.
@@ -783,7 +783,7 @@ Shade сохраняет общий transformer и анимацию, но исп
 get_texture() → shade.vert + shade.frag → два scissored-прохода
 ```
 
-Модуль `shade-vulkan.cpp` создаёт pipeline один раз и хранит его в `vulkan_render_state_t`. Он возвращает `rendered`, `fallback_required` или `inactive`, поэтому `deco-shade.hpp` не должен напрямую запрашивать активный рендерер. Для каждого кадра:
+GLES-отрисовка вынесена в `shade-gles.cpp`, а модуль `shade-vulkan.cpp` создаёт Vulkan pipeline один раз и хранит его в `vulkan_render_state_t`. Vulkan-helper возвращает `rendered`, `fallback_required` или `inactive`, поэтому `deco-shade.hpp` содержит только общую геометрию, анимацию и выбор renderer. Для каждого кадра:
 
 1. Получается одна текстура трансформированного окна в масштабе `data.target.scale`, поэтому поддерживается дробный output scale.
 2. Включается bilinear filtering.

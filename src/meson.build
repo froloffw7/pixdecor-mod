@@ -2,7 +2,7 @@ pixdecor_sources = [
     'pixdecor.cpp', 'deco-theme.cpp', 'deco-layout.cpp',
     'deco-cairo.cpp', 'deco-surface.cpp', 'gles-backend.cpp',
     'deco-settings.cpp', 'deco-gtk-theme.cpp', 'gtk_settings.cpp',
-    'deco-theme-update.cpp',
+    'deco-theme-update.cpp', 'shade-gles.cpp',
 ]
 
 pixdecor_dependencies = [wayfire]

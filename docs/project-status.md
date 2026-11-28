@@ -31,7 +31,7 @@ There is no on-the-fly renderer switching.
 - `gles_backend_t` contains only GLES code, while `vulkan_backend_t` contains only Vulkan code.
 - The titlebar, buttons, and flat background use renderer-neutral APIs.
 - Cairo text uses grayscale antialiasing and bilinear filtering for identical GLES and Vulkan output.
-- Shade returns `rendered`, `fallback_required`, or `inactive`, so it does not query the renderer directly.
+- GLES and Vulkan shade rendering are isolated in `shade-gles.cpp` and `shade-vulkan.cpp`; `deco-shade.hpp` contains only common logic and consumes the `rendered`, `fallback_required`, or `inactive` result without querying the renderer directly.
 
 #### GTK theme
 
@@ -133,7 +133,7 @@ In Vulkan, non-ported effects are skipped. In GLES, they retain their original b
 - `gles_backend_t` содержит только GLES-код, `vulkan_backend_t` — только Vulkan.
 - Заголовок, кнопки и плоский фон используют renderer-neutral API.
 - Cairo-текст использует grayscale antialiasing и bilinear filtering для одинакового отображения в GLES и Vulkan.
-- Shade возвращает `rendered`, `fallback_required` или `inactive`, поэтому не проверяет рендерер напрямую.
+- GLES- и Vulkan-отрисовка shade вынесены в отдельные `shade-gles.cpp` и `shade-vulkan.cpp`; `deco-shade.hpp` содержит только общую логику и использует результат `rendered`, `fallback_required` или `inactive` без прямой проверки рендерера.
 
 #### GTK theme
 
