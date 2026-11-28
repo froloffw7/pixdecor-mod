@@ -396,7 +396,7 @@ The `shade-vulkan.cpp` module creates the pipeline once and stores it in `vulkan
 
 Fractional destination coordinates are preserved in the vertex shader, so the animation is not rounded to an integer `wlr_box`, unlike the `add_texture()` path.
 
-The GLES path retains its two-pass structure; only the source texture scale has changed. The new Vulkan path does not require a compute queue, storage image, or separate offscreen image.
+The GLES path retains its two-pass structure; only the source texture scale has changed. Starting or reversing the animation explicitly requests `view->damage()` so native Wayland clients always enter the repaint chain. The new Vulkan path does not require a compute queue, storage image, or separate offscreen image.
 
 ---
 
@@ -794,4 +794,4 @@ get_texture() → shade.vert + shade.frag → два scissored-прохода
 
 Дробные destination-координаты сохраняются в vertex shader, поэтому анимация не округляется до целого `wlr_box`, как в варианте с `add_texture()`.
 
-GLES-путь сохраняет двухпроходную схему; изменился только масштаб исходной текстуры. Новый Vulkan-путь не требует compute queue, storage image или отдельного offscreen image.
+GLES-путь сохраняет двухпроходную схему; изменился только масштаб исходной текстуры. Запуск и разворот анимации явно запрашивают `view->damage()`, чтобы native Wayland-приложения всегда попадали в цикл перерисовки. Новый Vulkan-путь не требует compute queue, storage image или отдельного offscreen image.

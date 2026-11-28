@@ -57,6 +57,7 @@ There is no on-the-fly renderer switching.
 - Fractional destination coordinates are preserved during animation.
 - Source box, UV transform, transfer function, primaries, and luminance multiplier are supported.
 - The source texture is obtained at `data.target.scale`, so shade supports fractional output scale in both branches.
+- Starting or reversing the animation explicitly requests `view->damage()`, so native Wayland clients do not depend on incidental surface damage.
 - If a Vulkan pipeline cannot be created, a fallback via `add_texture` is used so the window does not disappear.
 
 #### Checks
@@ -158,6 +159,7 @@ In Vulkan, non-ported effects are skipped. In GLES, they retain their original b
 - Сохранены дробные destination-координаты во время анимации.
 - Поддерживаются source box, UV transform, transfer function, primaries и luminance multiplier.
 - Исходная текстура получается в масштабе `data.target.scale`, поэтому shade поддерживает дробный output scale в обеих ветках.
+- Запуск и разворот анимации явно запрашивают `view->damage()`, поэтому native Wayland-приложения не зависят от случайного повреждения поверхности.
 - При невозможности создать Vulkan pipeline используется fallback через `add_texture`, чтобы окно не исчезало.
 
 #### Проверки

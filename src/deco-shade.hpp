@@ -336,6 +336,10 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
             if (current_dir != dir_wanted)
                 progression.reverse();
 
+            // Native Wayland clients may have no surface damage on an unshade
+            // request. Start the repaint chain explicitly so the animation
+            // does not remain frozen until some unrelated event damages it.
+            view->damage();
             return;
         } else {
             if (shade_state_wanted != shaded) {
@@ -351,6 +355,8 @@ class pixdecor_shade_t : public wf::scene::view_2d_transformer_t
 #endif
             }
         }
+
+        view->damage();
     }
 
     int get_direction()
