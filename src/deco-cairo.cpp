@@ -55,6 +55,16 @@ cairo_surface_t* title_t::render_text()
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
+    // Keep text antialiasing renderer-independent. Subpixel/LCD filtering can
+    // introduce colored fringes when the same Cairo texture is sampled by the
+    // GLES and Vulkan renderers.
+    cairo_font_options_t* font_options = cairo_font_options_create();
+    cairo_font_options_set_antialias(font_options, CAIRO_ANTIALIAS_GRAY);
+    cairo_font_options_set_hint_style(font_options, CAIRO_HINT_STYLE_SLIGHT);
+    cairo_font_options_set_hint_metrics(font_options, CAIRO_HINT_METRICS_ON);
+    cairo_set_font_options(cr, font_options);
+    cairo_font_options_destroy(font_options);
+
     // Scale the context to work in logical pixels (geometry)
     if (scale > 0.0) {
         cairo_scale(cr, scale, scale);
@@ -172,7 +182,9 @@ void title_t::render(const wf::scene::render_instruction_t& data,
         return;
     }
 
-    data.pass->add_texture(texture.get_texture(), data.target, geometry, data.damage, 1.0f);
+    auto text_texture = texture.get_texture();
+    text_texture->set_filter_mode(WLR_SCALE_FILTER_BILINEAR);
+    data.pass->add_texture(text_texture, data.target, geometry, data.damage, 1.0f);
 }
 
 button_t::button_t(button_type_t btn_type, std::function<void()> damage_cb)
@@ -263,7 +275,9 @@ void button_t::render(const wf::scene::render_instruction_t& data,
             return;
         }
 
-        data.pass->add_texture(texture.get_texture(), data.target, geometry, data.damage, alpha);
+        auto button_texture = texture.get_texture();
+        button_texture->set_filter_mode(WLR_SCALE_FILTER_BILINEAR);
+        data.pass->add_texture(button_texture, data.target, geometry, data.damage, alpha);
     };
 
 /*  Truth table

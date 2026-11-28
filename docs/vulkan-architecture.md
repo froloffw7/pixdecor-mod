@@ -283,7 +283,7 @@ Both GLES and Vulkan output them through the renderer-neutral API:
 data.pass->add_texture(...);
 ```
 
-This API works independently of the renderer.
+This API works independently of the renderer. Cairo text uses grayscale antialiasing, and title/button textures explicitly use bilinear filtering to match the former GLES path.
 
 **Why:** there is no reason to move text, icons, and PNG textures into a compute shader. Compute is needed primarily for procedural GTK geometry: borders, shadows, gradients, and rounded corners.
 
@@ -681,7 +681,7 @@ static_assert(sizeof(ShadowBuffer) == 288);
 data.pass->add_texture(...);
 ```
 
-Этот API работает независимо от рендерера.
+Этот API работает независимо от рендерера. Cairo-текст использует grayscale antialiasing, а текстуры заголовка и кнопок принудительно используют bilinear filtering, как и прежний GLES-путь.
 
 **Зачем:** нет смысла переносить текст, иконки и PNG-текстуры в compute shader. Compute нужен прежде всего для процедурной GTK-геометрии: рамок, теней, градиентов и скруглений.
 
