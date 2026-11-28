@@ -2,9 +2,9 @@
 
 [English](#english) · [Русский](#russian)
 
-## <a id="english"></a>GPU Code Separation with Vulkan Integration
+## <a id="english"></a>pixdecor GPU Code Separation with Vulkan Integration
 
-Splitting `pixdecor` rendering by Wayfire's active backend — the code is separated not merely into files, but by responsibility. This keeps the GLES path stable and allows Vulkan functionality to be added without rewriting the entire plugin.
+The split of `pixdecor` rendering by Wayfire's active backend is not merely a split into files, but a split by responsibility. This keeps the GLES path stable and allows Vulkan functionality to be added without rewriting the entire plugin.
 
 ### 1. Why separation is needed at all
 
@@ -57,7 +57,7 @@ decoration_backend_t / deco-backend.hpp
                   └─ present.vert + present.frag
 ```
 
-#### `deco-surface.cpp` — render organization
+#### `deco-surface.cpp` — render orchestration
 
 It is responsible for:
 
@@ -117,7 +117,7 @@ The conversion of theme data into structures passed to the GPU is also performed
 
 #### `decoration.glsl` — pure decoration math
 
-It contains only functions that do not depend on the execution method:
+It contains Vulkan-side decoration math helpers that do not use Vulkan API objects. The GLES equivalent remains in `shader_gtk_overlay.h`:
 
 - SDF of a rounded rectangle;
 - titlebar gradient;
@@ -134,11 +134,11 @@ There is no:
 - command buffers;
 - Wayfire API.
 
-**Why:** the same visual logic can be used by different entry points. It is currently called by the compute shader, but in the future it could be reused for a fragment fallback.
+**Why:** within the Vulkan path, the same math can be reused by another entry point, e.g. a fragment fallback; for now it is called by the compute shader.
 
 ---
 
-#### `gtk-compute.comp` — compute entry point
+#### `gtk-compute.comp` — Vulkan compute entry point
 
 This shader:
 
@@ -154,7 +154,7 @@ It does not handle screen output — it only calculates the texture.
 
 #### `present.vert` and `present.frag` — presenting the result
 
-A compute shader cannot draw directly into Wayfire's framebuffer. Therefore, a second, graphics pipeline is needed:
+A compute shader cannot draw directly into Wayfire's framebuffer. Therefore, a second graphics pipeline is needed:
 
 - the vertex shader constructs the decoration rectangle;
 - the fragment shader selects the calculated texture;
@@ -198,7 +198,7 @@ This is a safe solution for the first version. In the future, it can be optimize
 A small block of data that is updated quickly for each dispatch:
 
 ```text
-ShaderParams — 208 bytes
+ShaderParams — 208 bytes (within the 256-byte budget)
 ```
 
 It contains:
@@ -246,7 +246,7 @@ ShadowSet selected =
         : shadow_data.sets[1];
 ```
 
-**Why:** Vulkan guarantees only a small push-constant limit. Shadow arrays and active/backdrop data are more logically stored in a storage buffer.
+**Why:** Vulkan guarantees 128 or 256 bytes depending on version; this path targets the 256-byte limit. Shadow arrays and active/backdrop data are more logically stored in a storage buffer.
 
 ---
 
@@ -269,7 +269,7 @@ static_assert(sizeof(ShaderParams) == 208);
 static_assert(sizeof(ShadowBuffer) == 288);
 ```
 
-This catches ABI errors at build time.
+This catches ABI errors at build time. A possible future compaction down to 96 bytes is described in [project-status.md](project-status.md).
 
 ---
 
@@ -299,11 +299,10 @@ WF_HAS_VULKANFX
 
 If Wayfire is built without Vulkan, the `vulkan-backend.cpp` and `shade-vulkan.cpp` files are not compiled at all, and the Vulkan shaders are not generated.
 
-SPIR-V is generated from GLSL at build time using `glslangValidator` and embedded in the plugin.
+SPIR-V is generated from GLSL at build time using `glslangValidator` and embedded in the plugin. Meson also builds the plugin with LTO enabled (`b_lto=true`).
 
 **Why:**
 
-- LTO is enabled via Meson `b_lto=true`;
 - the GLES build does not require Vulkan;
 - older Wayfire versions remain supported;
 - the driver does not compile GLSL at startup;
@@ -402,7 +401,7 @@ The GLES path retains its two-pass structure; only the source texture scale has 
 
 ## <a id="russian"></a>Разделение GPU-кода pixdecor при интеграции Vulkan
 
-Разделении рендера `pixdecor` по активному бэкенду Wayfire — код разделён не просто на файлы, а по ответственности. Это позволяет сохранить стабильный GLES-путь и добавлять Vulkan-функциональность без переписывания всего плагина.
+Разделение рендера `pixdecor` по активному бэкенду Wayfire — это не просто разделение на файлы, а разделение по ответственности. Это позволяет сохранить стабильный GLES-путь и добавлять Vulkan-функциональность без переписывания всего плагина.
 
 ### 1. Почему вообще нужно разделение
 
@@ -455,7 +454,7 @@ decoration_backend_t / deco-backend.hpp
                   └─ present.vert + present.frag
 ```
 
-#### `deco-surface.cpp` — организация рендера
+#### `deco-surface.cpp` — оркестрация рендера
 
 Отвечает за:
 
@@ -515,7 +514,7 @@ GLES-бэкенд не содержит Vulkan-кода, а Vulkan-бэкенд 
 
 #### `decoration.glsl` — чистая математика декорации
 
-Содержит только функции, не зависящие от способа запуска:
+Содержит только математику декорации для Vulkan-стороны, не использующую объекты Vulkan API. GLES-эквивалент остаётся в `shader_gtk_overlay.h`:
 
 - SDF скруглённого прямоугольника;
 - градиент titlebar;
@@ -532,11 +531,11 @@ GLES-бэкенд не содержит Vulkan-кода, а Vulkan-бэкенд 
 - command buffers;
 - Wayfire API.
 
-**Зачем:** одна и та же визуальная логика может использоваться разными точками входа. Сейчас её вызывает compute shader, но в будущем её можно переиспользовать для fragment fallback.
+**Зачем:** внутри Vulkan-пути ту же математику можно переиспользовать в другой точке входа, например fragment fallback; сейчас её вызывает compute shader.
 
 ---
 
-#### `gtk-compute.comp` — compute-точка входа
+#### `gtk-compute.comp` — compute-точка входа Vulkan
 
 Этот шейдер:
 
@@ -552,7 +551,7 @@ GLES-бэкенд не содержит Vulkan-кода, а Vulkan-бэкенд 
 
 #### `present.vert` и `present.frag` — вывод результата
 
-Compute shader не может напрямую рисовать в framebuffer Wayfire. Поэтому нужен второй, graphics pipeline:
+Compute shader не может напрямую рисовать в framebuffer Wayfire. Поэтому для вывода результата нужен отдельный graphics pipeline:
 
 - vertex shader строит прямоугольник декорации;
 - fragment shader выбирает вычисленную текстуру;
@@ -596,7 +595,7 @@ Fence гарантирует, что compute завершился до попы�
 Небольшой блок данных, который быстро обновляется для каждого dispatch:
 
 ```text
-ShaderParams — 208 байт
+ShaderParams — 208 байт (в лимите 256 байт)
 ```
 
 Содержит:
@@ -644,7 +643,7 @@ ShadowSet selected =
         : shadow_data.sets[1];
 ```
 
-**Зачем:** Vulkan гарантирует лишь небольшой лимит push constants. Массивы теней и active/backdrop-данные логичнее хранить в storage buffer.
+**Зачем:** Vulkan гарантирует 128 или 256 байт в зависимости от версии; этот путь ориентирован на лимит 256 байт. Массивы теней и active/backdrop-данные логичнее хранить в storage buffer.
 
 ---
 
@@ -667,7 +666,7 @@ static_assert(sizeof(ShaderParams) == 208);
 static_assert(sizeof(ShadowBuffer) == 288);
 ```
 
-Это ловит ошибки ABI ещё во время сборки.
+Это ловит ошибки ABI ещё во время сборки. Возможное будущее уплотнение до 96 байт описано в [project-status.md](project-status.md).
 
 ---
 
@@ -697,11 +696,10 @@ WF_HAS_VULKANFX
 
 Если Wayfire собран без Vulkan, файлы `vulkan-backend.cpp` и `shade-vulkan.cpp` вообще не компилируются, а Vulkan-шейдеры не генерируются.
 
-SPIR-V создаётся из GLSL во время сборки через `glslangValidator` и встраивается в плагин.
+SPIR-V создаётся из GLSL во время сборки через `glslangValidator` и встраивается в плагин. Meson также собирает плагин с LTO (`b_lto=true`).
 
 **Зачем:**
 
-- LTO включён через Meson `b_lto=true`;
 - GLES-сборка не требует Vulkan;
 - старые Wayfire продолжают поддерживаться;
 - драйвер не компилирует GLSL во время запуска;
